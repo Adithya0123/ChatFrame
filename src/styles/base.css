@@ -107,8 +107,8 @@ html[data-theme="light"] .app-title .frame                 { color: #111111; }
 html[data-theme="light"] .user-avatar-btn                  { background: #111111; color: white; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); }
 html[data-theme="light"] .btn-send                         { background: #111111; color: white; }
 html[data-theme="light"] .btn-refresh                      { color: #71717A; }
-html[data-theme="light"] .settings-locked-hint             { background: rgba(var(--t-color), 0.08); }
-html[data-theme="light"] .toast-msg                        { box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12); }
+html[data-theme="light"] .settings-locked-hint             { background: var(--t-light); }
+html[data-theme="light"] .toast-msg                        { border: 1px solid var(--border); box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12); }
 
 /* ── BASE RESET & TYPOGRAPHY ────────────────────────────────────── */
 * { box-sizing: border-box; }

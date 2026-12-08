@@ -22,6 +22,7 @@ import {
   handleHistoryOverlayClick,
   doClearHistoryFromDrawer,
   loadSessionFromHistory,
+  deleteSessionFromHistory,
 } from './history.js';
 import { showHelp, closeHelp, handleHelpOverlayClick, toggleHelpItem, filterHelp } from './help.js';
 import {
@@ -234,6 +235,11 @@ function bindChatHelpHistoryAndMobileEvents() {
   document.getElementById('historyCloseBtn')?.addEventListener('click', closeHistory);
   document.getElementById('historyClearBtn')?.addEventListener('click', doClearHistoryFromDrawer);
   document.getElementById('historyBody')?.addEventListener('click', e => {
+    const delBtn = e.target.closest('[data-delete-session-id]');
+    if (delBtn?.dataset.deleteSessionId) {
+      deleteSessionFromHistory(delBtn.dataset.deleteSessionId, delBtn);
+      return;
+    }
     const btn = e.target.closest('.history-load-btn');
     if (btn?.dataset.sessionId) loadSessionFromHistory(btn.dataset.sessionId);
   });
@@ -255,6 +261,7 @@ function bindChatHelpHistoryAndMobileEvents() {
 }
 
 function init() {
+  window.__cfAppReady = true;
   initColorTheme();
   applyProviderTheme('claude');
 

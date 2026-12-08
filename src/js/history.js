@@ -1,16 +1,33 @@
 /**
- * Chat history drawer: load, filter by provider, restore, and clear sessions.
+ * Chat history drawer: load, filter by provider, restore, delete single session, and clear all.
  */
 
-import { PROVIDER_LABELS, state, escapeHTML, showToast } from './state.js';
-import { getCurrentUser, loadHistory, clearHistory } from './firebase.js';
+import {
+  PROVIDER_LABELS,
+  state,
+  escapeHTML,
+  showToast,
+  getRawKey,
+  getRawCustomUrl,
+  getSelectedModel,
+  checkUploadReady,
+} from './state.js';
+import { getCurrentUser, loadHistory, clearHistory, deleteSession } from './firebase.js';
+import { fetchModelsForProvider } from './api.js';
 import {
   switchProvider,
   appendMessage,
   setRestoringMessages,
+  lockAllSettings,
   unlockAllSettings,
+  startNewChat,
 } from './chat.js';
 import { pushPanelState } from './mobile.js';
+
+function setClearAllEnabled(enabled) {
+  const btn = document.getElementById('historyClearBtn');
+  if (btn) btn.disabled = !enabled;
+}
 
 export async function showHistory() {
   document.getElementById('userDropdownMenu')?.classList.remove('open');
@@ -21,6 +38,7 @@ export async function showHistory() {
   const body = document.getElementById('historyBody');
   body.innerHTML =
     '<div style="text-align:center;padding:2rem;color:var(--muted);"><i class="bi bi-hourglass-split" style="font-size:1.5rem;"></i><p style="margin-top:0.5rem;font-size:0.85rem;">Loading history…</p></div>';
+  setClearAllEnabled(false);
 
   const user = getCurrentUser();
   if (!user) {
@@ -38,16 +56,16 @@ function renderHistoryDrawer(sessions, provider) {
   const body = document.getElementById('historyBody');
   const providerName = PROVIDER_LABELS[provider] || 'AI';
 
-  if (!sessions.length) {
+  const nonEmpty = sessions.filter(s => (s.messages || []).length > 0);
+  if (!nonEmpty.length) {
     body.innerHTML = `<div class="history-empty"><i class="bi bi-chat-dots"></i><p>No ${providerName} history yet.<br>Start a ${providerName} conversation and it will appear here.</p></div>`;
+    setClearAllEnabled(false);
     return;
   }
 
   let html = '';
-  sessions.forEach(session => {
-    const msgs = session.messages || [];
-    if (!msgs.length) return;
-
+  nonEmpty.forEach(session => {
+    const msgs = session.messages;
     const timeStr = session.startedAt?.toDate
       ? session.startedAt
           .toDate()
@@ -58,13 +76,16 @@ function renderHistoryDrawer(sessions, provider) {
     let title = firstUserMsg ? firstUserMsg.text : 'Chat';
     if (title.length > 60) title = title.substring(0, 60) + '…';
 
-    html += `<div class="history-doc-group">
+    html += `<div class="history-doc-group" data-session-group="${escapeHTML(session.id)}">
       <div style="display:flex;align-items:center;gap:0.6rem;padding:0.85rem 0.75rem 0.6rem;">
         <i class="bi bi-chat-dots-fill" style="color:var(--t-color);font-size:1.1rem;flex-shrink:0;"></i>
         <div style="flex:1;min-width:0;">
           <div style="font-size:0.88rem;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHTML(title)}</div>
           <div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">${timeStr}${timeStr && msgCount ? ' · ' : ''}${msgCount} message${msgCount !== 1 ? 's' : ''}</div>
         </div>
+        <button class="history-delete-btn" data-delete-session-id="${escapeHTML(session.id)}" title="Delete conversation" aria-label="Delete conversation">
+          <i class="bi bi-trash3"></i>
+        </button>
       </div>
       <div style="padding:0 0.75rem 0.85rem;">
         <button class="history-load-btn" data-session-id="${escapeHTML(session.id)}">
@@ -74,12 +95,35 @@ function renderHistoryDrawer(sessions, provider) {
     </div>`;
   });
 
-  if (!html) {
-    body.innerHTML =
-      '<div class="history-empty"><i class="bi bi-chat-dots"></i><p>No history yet.</p></div>';
+  body.innerHTML = html;
+  setClearAllEnabled(true);
+}
+
+export async function deleteSessionFromHistory(sessionId, btn) {
+  const user = getCurrentUser();
+  if (!user) return;
+
+  if (btn) btn.disabled = true;
+  const ok = await deleteSession(user.uid, sessionId);
+  if (!ok) {
+    if (btn) btn.disabled = false;
+    showToast('Could not delete session.', 'error');
     return;
   }
-  body.innerHTML = html;
+
+  document.querySelector(`[data-session-group="${CSS.escape(sessionId)}"]`)?.remove();
+  if (state.currentSessionId === sessionId) {
+    startNewChat(true);
+  }
+
+  const remaining = document.querySelectorAll('#historyBody .history-doc-group').length;
+  if (remaining === 0) {
+    const providerName = PROVIDER_LABELS[state.activeProvider] || 'AI';
+    document.getElementById('historyBody').innerHTML =
+      `<div class="history-empty"><i class="bi bi-chat-dots"></i><p>No ${providerName} history yet.<br>Start a ${providerName} conversation and it will appear here.</p></div>`;
+    setClearAllEnabled(false);
+  }
+  showToast('Conversation deleted.', 'info');
 }
 
 export async function loadSessionFromHistory(sessionId) {
@@ -97,32 +141,15 @@ export async function loadSessionFromHistory(sessionId) {
   document.getElementById('chatMessages').innerHTML = '';
   document.getElementById('emptyState').style.display = 'none';
   document.getElementById('chatMessages').style.display = 'flex';
-  state.currentSessionId = session.id;
-  state.chatStarted = true;
 
   if (session.provider && session.provider !== state.activeProvider) {
+    state.chatStarted = false;
     switchProvider(session.provider);
   }
 
-  ['btnClaude', 'btnGPT', 'btnCustom'].forEach(id => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.style.pointerEvents = '';
-    el.style.opacity = '';
-  });
-  document.getElementById('settingsLockedHint')?.classList.remove('visible');
-
-  [
-    'claudeModelSelect',
-    'gptModelSelect',
-    'customModelSelect',
-    'claudeRefreshBtn',
-    'gptRefreshBtn',
-    'customRefreshBtn',
-  ].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.disabled = false;
-  });
+  state.currentSessionId = session.id;
+  state.chatStarted = true;
+  lockAllSettings();
 
   setRestoringMessages(true);
   state.messages = [];
@@ -134,10 +161,31 @@ export async function loadSessionFromHistory(sessionId) {
   });
   setRestoringMessages(false);
 
-  const input = document.getElementById('questionInput');
-  input.disabled = false;
-  document.getElementById('sendBtn').disabled = false;
-  input.placeholder = 'Continue the conversation…';
+  // If the user hasn't entered an API key or selected a model yet, allow picking one
+  const provider = state.activeProvider;
+  const hasKey = !!getRawKey(provider) && (provider !== 'custom' || !!getRawCustomUrl());
+  if (!hasKey || !getSelectedModel()) {
+    const keyInputId = { claude: 'claudeApiKey', gpt: 'gptApiKey', custom: 'customApiKey' }[provider];
+    const selId = { claude: 'claudeModelSelect', gpt: 'gptModelSelect', custom: 'customModelSelect' }[provider];
+    const refreshId = { claude: 'claudeRefreshBtn', gpt: 'gptRefreshBtn', custom: 'customRefreshBtn' }[provider];
+
+    const keyEl = document.getElementById(keyInputId);
+    const selEl = document.getElementById(selId);
+    const refEl = document.getElementById(refreshId);
+    if (keyEl) keyEl.disabled = false;
+    if (provider === 'custom') {
+      const urlEl = document.getElementById('customApiUrl');
+      if (urlEl) urlEl.disabled = false;
+    }
+    if (refEl) refEl.disabled = false;
+    if (selEl && selEl.options.length > 0 && selEl.options[0].value) selEl.disabled = false;
+
+    if (hasKey && !getSelectedModel()) {
+      await fetchModelsForProvider(provider);
+    }
+  }
+
+  checkUploadReady();
   document.getElementById('newChatBtn').style.display = 'flex';
   showToast('Session restored — ready to continue.', 'success');
 }

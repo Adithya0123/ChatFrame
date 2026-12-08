@@ -3,7 +3,7 @@
 //  Handles caching for offline functionality
 // ═══════════════════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'chatframe-v1.1.1';
+const CACHE_NAME = 'chatframe-v1.1.2';
 const IS_DEV = false;
 
 const STATIC_ASSETS = [
@@ -65,27 +65,29 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
+  // Only cache same-origin GET requests; never intercept API POSTs or Firebase traffic
+  if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-
-  if (url.pathname.startsWith('/api/')) {
-    return;
-  }
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
 
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)
         .then(response => {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+          if (response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+          }
           return response;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => caches.match('./index.html', { ignoreSearch: true }))
     );
     return;
   }
 
   event.respondWith(
-    caches.match(event.request).then(cached => {
+    caches.match(event.request, { ignoreSearch: true }).then(cached => {
       return (
         cached ||
         fetch(event.request).then(response => {

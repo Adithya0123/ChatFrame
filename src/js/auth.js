@@ -7,10 +7,12 @@ import {
   state,
   getRawKey,
   getRawCustomUrl,
+  getSelectedModel,
   checkUploadReady,
   resetModelSelect,
   showToast,
 } from './state.js';
+import { fetchModelsForProvider } from './api.js';
 import {
   onAuthChange,
   getCurrentUser,
@@ -24,6 +26,7 @@ import {
   saveApiKey,
   loadApiKey,
   deleteApiKey,
+  clearHistory,
 } from './firebase.js';
 import { startNewChat } from './chat.js';
 import { pushPanelState } from './mobile.js';
@@ -98,6 +101,11 @@ async function loadSavedKeys(uid) {
     }
   }
   checkUploadReady();
+  const active = state.activeProvider;
+  const hasActiveKey = !!getRawKey(active) && (active !== 'custom' || !!getRawCustomUrl());
+  if (hasActiveKey && !getSelectedModel()) {
+    fetchModelsForProvider(active);
+  }
 }
 
 export async function handleSaveKeyToggle(provider) {
@@ -230,6 +238,16 @@ export async function doSignup() {
   const email = document.getElementById('signupEmail').value.trim();
   const password = document.getElementById('signupPassword').value;
   if (!name || !email || !password) return showAuthError('All fields are required.');
+  if (
+    password.length < 8 ||
+    !/[A-Z]/.test(password) ||
+    !/\d/.test(password) ||
+    !/[^A-Za-z0-9]/.test(password)
+  ) {
+    return showAuthError(
+      'Password must be at least 8 characters and include an uppercase letter, a number, and a special character.'
+    );
+  }
 
   const btn = document.getElementById('signupBtn');
   btn.disabled = true;
@@ -294,6 +312,10 @@ export async function doLogout() {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
+  ['claudeSaveKey', 'gptSaveKey', 'customSaveKey'].forEach(id => {
+    const cb = document.getElementById(id);
+    if (cb) cb.checked = false;
+  });
   ['claudeModelSelect', 'gptModelSelect', 'customModelSelect'].forEach(id =>
     resetModelSelect(id, id.replace('Select', 'Hint'), '— Enter API key to load models —')
   );
@@ -330,12 +352,25 @@ export async function doDeleteAccount() {
     for (const p of ['claude', 'gpt', 'custom']) {
       await deleteApiKey(user.uid, p);
     }
+    await clearHistory(user.uid);
     await deleteCurrentUser(user);
 
     closeDeleteConfirm();
     state.currentUser = null;
     state.sessionId = null;
     startNewChat(true);
+
+    ['claudeApiKey', 'gptApiKey', 'customApiKey', 'customApiUrl'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    ['claudeSaveKey', 'gptSaveKey', 'customSaveKey'].forEach(id => {
+      const cb = document.getElementById(id);
+      if (cb) cb.checked = false;
+    });
+    ['claudeModelSelect', 'gptModelSelect', 'customModelSelect'].forEach(id =>
+      resetModelSelect(id, id.replace('Select', 'Hint'), '— Enter API key to load models —')
+    );
 
     document.getElementById('userChip').style.display = 'none';
     document.getElementById('authOverlay').style.display = 'flex';

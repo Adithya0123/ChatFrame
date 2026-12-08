@@ -5,6 +5,11 @@
 
 export function renderMarkdown(text) {
   const codeBlocks = [];
+  const inlineCodes = [];
+
+  text = text.replace(/\r\n?/g, '\n');
+
+  // Protect fenced code blocks first
   text = text.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => {
     const escaped = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const label = lang ? `<div class="code-lang">${lang}</div>` : '';
@@ -12,14 +17,27 @@ export function renderMarkdown(text) {
     return `\x00CODE${codeBlocks.length - 1}\x00`;
   });
 
+  // Escape HTML in remaining prose
   text = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  text = text.replace(/`([^`]+)`/g, '<code>$1</code>');
 
+  // Protect inline code spans before emphasis/links
+  text = text.replace(/`([^`\n]+)`/g, (_, code) => {
+    inlineCodes.push(`<code>${code}</code>`);
+    return `\x00INLINE${inlineCodes.length - 1}\x00`;
+  });
+
+  // Safe HTTP(S) markdown links
+  text = text.replace(
+    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+    '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
+  );
+
+  // Bold & italic (avoid underscore emphasis inside snake_case identifiers)
   text = text.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>');
   text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   text = text.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
   text = text.replace(/__([^_]+)__/g, '<strong>$1</strong>');
-  text = text.replace(/_([^_\n]+)_/g, '<em>$1</em>');
+  text = text.replace(/(^|[^\w])_([^_\n]+)_(?=[^\w]|$)/g, '$1<em>$2</em>');
 
   const lines = text.split('\n');
   const out = [];
@@ -92,6 +110,7 @@ export function renderMarkdown(text) {
   }
 
   let result = out.join('\n');
+  result = result.replace(/\x00INLINE(\d+)\x00/g, (_, idx) => inlineCodes[parseInt(idx, 10)]);
   result = result.replace(/\x00CODE(\d+)\x00/g, (_, idx) => codeBlocks[parseInt(idx, 10)]);
   result = result.replace(/(<br>\s*){3,}/g, '<br><br>');
   result = result.replace(/(<\/(?:h[1-6]|ul|ol|table|blockquote|pre|hr)>)\s*<br>/g, '$1');

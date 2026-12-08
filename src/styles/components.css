@@ -160,7 +160,7 @@
   transition: border-color 0.2s;
 }
 .auth-input:focus { outline: none; border-color: #FFFFFF; }
-.auth-input::placeholder { color: #444; }
+.auth-input::placeholder { color: #666; }
 .auth-btn {
   width: 100%;
   padding: 0.72rem;
@@ -275,7 +275,7 @@
   transition: all 0.2s;
   box-shadow: 0 2px 8px rgba(255, 255, 255, 0.1);
 }
-.user-avatar-btn:hover { filter: brightness(1.3); transform: scale(1.05); }
+.user-avatar-btn:hover { opacity: 0.88; transform: scale(1.05); }
 
 .user-dropdown-menu {
   position: absolute;
@@ -422,7 +422,24 @@
   justify-content: center;
   gap: 0.4rem;
 }
-.history-clear-btn:hover { background: #c0392b; color: white; border-color: #c0392b; }
+.history-delete-btn {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  font-size: 0.82rem;
+  transition: all 0.15s;
+}
+.history-delete-btn:hover { border-color: #fca5a5; background: #fef2f2; color: #c0392b; }
+.history-clear-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.history-clear-btn:hover:not(:disabled) { background: #c0392b; color: white; border-color: #c0392b; }
 
 /* ── HELP MODAL ─────────────────────────────────────────────────── */
 .help-overlay {

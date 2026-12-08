@@ -18,7 +18,8 @@ import {
 } from './state.js';
 import { applyProviderTheme } from './theme.js';
 import { renderMarkdown } from './markdown.js';
-import { sendClaude, sendOpenAICompat } from './api.js';
+import { getRawKey, getRawCustomUrl } from './state.js';
+import { sendClaude, sendOpenAICompat, fetchModelsForProvider } from './api.js';
 import { getCurrentUser, createSession, saveMessage } from './firebase.js';
 
 const LOCKABLE_IDS = [
@@ -46,11 +47,20 @@ export function lockAllSettings() {
   const activeDesktopId = { claude: 'btnClaude', gpt: 'btnGPT', custom: 'btnCustom' }[
     state.activeProvider
   ];
+  const activeMobileId = { claude: 'mBtnClaude', gpt: 'mBtnGPT', custom: 'mBtnCustom' }[
+    state.activeProvider
+  ];
   ['btnClaude', 'btnGPT', 'btnCustom'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.style.pointerEvents = 'none';
     el.style.opacity = id === activeDesktopId ? '1' : '0.35';
+  });
+  ['mBtnClaude', 'mBtnGPT', 'mBtnCustom'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.style.pointerEvents = 'none';
+    el.style.opacity = id === activeMobileId ? '1' : '0.35';
   });
 
   document.getElementById('settingsLockedHint')?.classList.add('visible');
@@ -71,7 +81,7 @@ export function unlockAllSettings() {
     const el = document.getElementById(id);
     if (el) el.disabled = false;
   });
-  ['btnClaude', 'btnGPT', 'btnCustom'].forEach(id => {
+  ['btnClaude', 'btnGPT', 'btnCustom', 'mBtnClaude', 'mBtnGPT', 'mBtnCustom'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.style.pointerEvents = '';
@@ -101,6 +111,10 @@ export function switchProvider(provider) {
   document.getElementById(mobileMap[provider])?.classList.add('active');
 
   checkUploadReady();
+  const hasKey = !!getRawKey(provider) && (provider !== 'custom' || !!getRawCustomUrl());
+  if (hasKey && !getSelectedModel()) {
+    fetchModelsForProvider(provider);
+  }
 }
 
 async function startChatSession() {

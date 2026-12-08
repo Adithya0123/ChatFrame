@@ -6,6 +6,7 @@ export const THEMES = {
   claude: {
     color: '#D97757',
     light: '#1E1210',
+    lightModeBg: 'rgba(217, 119, 87, 0.12)',
     btnBg: '#D97757',
     btnSh: 'rgba(217,119,87,0.35)',
     ray1: 'rgba(217,119,87,0.06)',
@@ -14,6 +15,7 @@ export const THEMES = {
   gpt: {
     color: '#10a37f',
     light: '#0D2420',
+    lightModeBg: 'rgba(16, 163, 127, 0.12)',
     btnBg: '#10a37f',
     btnSh: 'rgba(16,163,127,0.35)',
     ray1: 'rgba(16,163,127,0.05)',
@@ -22,6 +24,7 @@ export const THEMES = {
   custom: {
     color: '#A3A3A3',
     light: '#1A1A1A',
+    lightModeBg: 'rgba(113, 113, 122, 0.12)',
     btnBg: '#A3A3A3',
     btnSh: 'rgba(163,163,163,0.2)',
     ray1: 'rgba(163,163,163,0.03)',
@@ -96,11 +99,15 @@ export function checkUploadReady() {
   const ready = !!getRawKey(state.activeProvider) && !!getSelectedModel();
   const input = document.getElementById('questionInput');
   const btn = document.getElementById('sendBtn');
-  if (!state.chatStarted && input && btn) {
-    input.disabled = !ready;
-    btn.disabled = !ready;
-    input.placeholder = ready
-      ? 'Type a message…'
+  if (!input || !btn) return;
+
+  input.disabled = !ready;
+  btn.disabled = !ready || state.isLoading;
+  if (ready) {
+    input.placeholder = state.chatStarted ? 'Continue the conversation…' : 'Type a message…';
+  } else {
+    input.placeholder = state.chatStarted
+      ? 'Enter your API key and select a model to continue…'
       : 'Enter your API key and select a model to start…';
   }
 }

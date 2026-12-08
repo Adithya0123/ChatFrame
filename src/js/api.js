@@ -14,6 +14,16 @@ import {
   formatModelName,
 } from './state.js';
 
+async function parseErrorMessage(res, fallback) {
+  try {
+    const text = await res.text();
+    const data = JSON.parse(text);
+    return data.error?.message || data.message || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export async function fetchClaudeModels() {
   const key = getRawKey('claude');
   if (!key) return;
@@ -33,7 +43,7 @@ export async function fetchClaudeModels() {
         'anthropic-dangerous-direct-browser-access': 'true',
       },
     });
-    if (!res.ok) throw new Error('Error ' + res.status);
+    if (!res.ok) throw new Error(await parseErrorMessage(res, 'Error ' + res.status));
     const data = await res.json();
     const models = (data.models || data.data || [])
       .filter(m => m.id.startsWith('claude'))
@@ -45,7 +55,7 @@ export async function fetchClaudeModels() {
       models.map(m => ({ id: m.id, label: formatModelName(m.id) })),
       ['sonnet', 'opus', 'haiku']
     );
-    sel.disabled = false;
+    sel.disabled = state.chatStarted;
     updateModelHint('claude');
     checkUploadReady();
     showToast(`${models.length} Claude models loaded!`, 'success');
@@ -72,7 +82,7 @@ export async function fetchGptModels() {
     const res = await fetch('https://api.openai.com/v1/models', {
       headers: { Authorization: 'Bearer ' + key },
     });
-    if (!res.ok) throw new Error('Error ' + res.status);
+    if (!res.ok) throw new Error(await parseErrorMessage(res, 'Error ' + res.status));
     const data = await res.json();
     const models = (data.data || [])
       .filter(
@@ -90,7 +100,7 @@ export async function fetchGptModels() {
       models.map(m => ({ id: m.id, label: m.id })),
       ['gpt-4o-mini', 'gpt-4o', 'gpt-4-turbo']
     );
-    sel.disabled = false;
+    sel.disabled = state.chatStarted;
     updateModelHint('gpt');
     checkUploadReady();
     showToast(`${models.length} GPT models loaded!`, 'success');
@@ -125,7 +135,9 @@ export async function fetchCustomModels() {
         'Content-Type': 'application/json',
       },
     });
-    if (!res.ok) throw new Error(`Error ${res.status} - check URL & key`);
+    if (!res.ok) {
+      throw new Error(await parseErrorMessage(res, `Error ${res.status} - check URL & key`));
+    }
     const data = await res.json();
     const raw = data.data || data.models || data.model_list || [];
     if (!raw.length) throw new Error('No models returned');
@@ -136,7 +148,7 @@ export async function fetchCustomModels() {
       .sort((a, b) => a.id.localeCompare(b.id));
 
     populateSelect(sel, models, []);
-    sel.disabled = false;
+    sel.disabled = state.chatStarted;
     updateModelHint('custom');
     checkUploadReady();
     showToast(`${models.length} models loaded!`, 'success');
@@ -146,6 +158,12 @@ export async function fetchCustomModels() {
     showToast(`Custom API error: ${e.message}`, 'error');
   }
   btn.classList.remove('spinning');
+}
+
+export function fetchModelsForProvider(provider) {
+  if (provider === 'claude') return fetchClaudeModels();
+  if (provider === 'gpt') return fetchGptModels();
+  if (provider === 'custom') return fetchCustomModels();
 }
 
 export async function sendClaude(systemPrompt) {
@@ -170,8 +188,7 @@ export async function sendClaude(systemPrompt) {
   });
 
   if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.error?.message || 'API error ' + res.status);
+    throw new Error(await parseErrorMessage(res, 'API error ' + res.status));
   }
   const data = await res.json();
   return data.content?.[0]?.text || 'No response.';
@@ -198,8 +215,7 @@ export async function sendOpenAICompat(systemPrompt) {
   });
 
   if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.error?.message || 'API error ' + res.status);
+    throw new Error(await parseErrorMessage(res, 'API error ' + res.status));
   }
   const data = await res.json();
   return data.choices?.[0]?.message?.content || 'No response.';

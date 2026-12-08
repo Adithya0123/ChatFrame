@@ -191,3 +191,22 @@ export async function clearHistory(uid) {
     console.warn('clearHistory error:', e.code, e.message);
   }
 }
+
+export async function deleteSession(uid, sessionId) {
+  try {
+    await deleteSessionChunks(uid, sessionId);
+    const msgSnap = await getDocs(
+      collection(db, 'users', uid, 'sessions', sessionId, 'messages')
+    );
+    await Promise.all(
+      msgSnap.docs.map(d =>
+        deleteDoc(doc(db, 'users', uid, 'sessions', sessionId, 'messages', d.id))
+      )
+    );
+    await deleteDoc(doc(db, 'users', uid, 'sessions', sessionId));
+    return true;
+  } catch (e) {
+    console.warn('deleteSession error:', e.code, e.message);
+    return false;
+  }
+}
