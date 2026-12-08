@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <script>
+    // Kill any stale service workers from unrelated deploys immediately
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(regs => {
+        regs.forEach(reg => {
+          const url = reg.active?.scriptURL || reg.installing?.scriptURL || '';
+          if (!url.includes(location.hostname)) reg.unregister();
+        });
+      });
+      if ('caches' in window) {
+        caches.keys().then(keys =>
+          keys.forEach(k => {
+            if (!k.startsWith('chatframe-')) caches.delete(k);
+          })
+        );
+      }
+    }
+  </script>
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Chatframe" />
+  <meta name="theme-color" content="#0A0A0A" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
+  <link rel="icon" type="image/png" href="./assets/icons/favicon.png?v=2" />
+  <title>Chatframe — AI Chat Assistant</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js"></script>
+
+  <link rel="stylesheet" href="./src/styles/base.css" />
+  <link rel="stylesheet" href="./src/styles/layout.css" />
+  <link rel="stylesheet" href="./src/styles/components.css" />
+  <link rel="stylesheet" href="./src/styles/responsive.css" />
+</head>
+<body>
+
+<!-- ══ SPLASH SCREEN ═══════════════════════════════════════════════ -->
+<div class="splash-screen" id="splashScreen">
+  <div class="splash-logo-wrap">
+    <div class="splash-title">Chat<span>frame</span></div>
+  </div>
+  <div class="splash-bar-wrap">
+    <div class="splash-bar" id="splashBar"></div>
+  </div>
+</div>
+
+<!-- ══ AUTH OVERLAY ══════════════════════════════════════════════════ -->
+<div class="auth-overlay" id="authOverlay" style="display:none;">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <div class="auth-logo-box">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M5 9.5V5h4.5" stroke="#0A0A0A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M19 14.5V19h-4.5" stroke="#0A0A0A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="9" cy="12" r="1.3" fill="#0A0A0A"/>
+          <circle cx="12" cy="12" r="1.3" fill="#0A0A0A"/>
+          <circle cx="15" cy="12" r="1.3" fill="#0A0A0A"/>
+        </svg>
+      </div>
+      <div class="auth-logo-text">Chat<span>frame</span></div>
+    </div>
+
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="tabLogin">Log In</button>
+      <button class="auth-tab" id="tabSignup">Sign Up</button>
+    </div>
+
+    <div class="auth-error" id="authError"></div>
+
+    <!-- Login Form -->
+    <div id="loginForm">
+      <div class="auth-field">
+        <label class="auth-label" for="loginEmail">Email</label>
+        <input type="email" id="loginEmail" class="auth-input" placeholder="you@example.com" />
+      </div>
+      <div class="auth-field">
+        <label class="auth-label" for="loginPassword">Password</label>
+        <div class="pwd-wrap">
+          <input type="password" id="loginPassword" class="auth-input" placeholder="••••••••" />
+          <button type="button" class="pwd-eye" data-toggle-pwd="loginPassword" tabindex="-1"><i class="bi bi-eye"></i></button>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+        <div style="display:flex;align-items:center;gap:0.5rem;">
+          <input type="checkbox" id="rememberMe" style="width:15px;height:15px;accent-color:#111;cursor:pointer;" />
+          <label for="rememberMe" style="font-size:0.84rem;font-weight:500;color:var(--muted);cursor:pointer;margin:0;">Remember me</label>
+        </div>
+        <button type="button" id="forgotPasswordBtn" class="auth-forgot-btn">Forgot password?</button>
+      </div>
+      <button class="auth-btn" id="loginBtn">
+        <i class="bi bi-box-arrow-in-right"></i> Log In
+      </button>
+    </div>
+
+    <!-- Forgot Password View -->
+    <div id="forgotForm" style="display:none;">
+      <div style="text-align:center;margin-bottom:1.25rem;">
+        <div style="font-size:2rem;margin-bottom:0.5rem;">🔑</div>
+        <div style="font-family:'DM Serif Display',serif;font-size:1.15rem;color:var(--ink);margin-bottom:0.35rem;">Reset your password</div>
+        <div style="font-size:0.84rem;color:var(--muted);line-height:1.5;">Enter your email and we'll send you a reset link.</div>
+      </div>
+      <div class="auth-error" id="forgotError"></div>
+      <div id="forgotSuccess" class="auth-success-banner">
+        <i class="bi bi-check-circle-fill me-1"></i> Reset email sent! Check your inbox.
+      </div>
+      <div class="auth-field">
+        <label class="auth-label" for="forgotEmail">Email</label>
+        <input type="email" id="forgotEmail" class="auth-input" placeholder="you@example.com" />
+      </div>
+      <button class="auth-btn" id="forgotBtn">
+        <i class="bi bi-envelope"></i> Send Reset Link
+      </button>
+      <button type="button" id="forgotBackBtn" class="auth-back-btn">
+        ← Back to Log In
+      </button>
+    </div>
+
+    <!-- Signup Form -->
+    <div id="signupForm" style="display:none;">
+      <div class="auth-field">
+        <label class="auth-label" for="signupName">Full Name</label>
+        <input type="text" id="signupName" class="auth-input" placeholder="Your name" />
+      </div>
+      <div class="auth-field">
+        <label class="auth-label" for="signupEmail">Email</label>
+        <input type="email" id="signupEmail" class="auth-input" placeholder="you@example.com" />
+      </div>
+      <div class="auth-field">
+        <label class="auth-label" for="signupPassword">Password <span style="font-weight:400;text-transform:none;letter-spacing:0;color:#aaa;">(min 8 chars, uppercase, number, special char)</span></label>
+        <div class="pwd-wrap">
+          <input type="password" id="signupPassword" class="auth-input" placeholder="••••••••" />
+          <button type="button" class="pwd-eye" data-toggle-pwd="signupPassword" tabindex="-1"><i class="bi bi-eye"></i></button>
+        </div>
+      </div>
+      <button class="auth-btn" id="signupBtn">
+        <i class="bi bi-person-plus"></i> Create Account
+      </button>
+    </div>
+
+    <div class="auth-divider">
+      <div class="auth-divider-line"></div>
+      <span class="auth-divider-text">or continue with</span>
+      <div class="auth-divider-line"></div>
+    </div>
+
+    <button id="googleBtn" class="google-btn">
+      <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.31-8.16 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+      Continue with Google
+    </button>
+  </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- ══ HEADER ════════════════════════════════════════════════════════ -->
+<header class="app-header">
+  <div class="app-logo">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M5 9.5V5h4.5" stroke="#0A0A0A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M19 14.5V19h-4.5" stroke="#0A0A0A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="9" cy="12" r="1.3" fill="#0A0A0A"/>
+      <circle cx="12" cy="12" r="1.3" fill="#0A0A0A"/>
+      <circle cx="15" cy="12" r="1.3" fill="#0A0A0A"/>
+    </svg>
+  </div>
+  <div class="app-title">Chat<span class="frame">frame</span></div>
+  <span class="badge-beta">Beta</span>
+  <div class="header-spacer"></div>
+
+  <button id="newChatBtn" class="btn-new-chat">
+    <i class="bi bi-plus-lg"></i> New Chat
+  </button>
+
+  <div class="provider-toggle">
+    <button class="provider-btn active" id="btnClaude">
+      <i class="bi bi-stars"></i> Claude
+    </button>
+    <button class="provider-btn" id="btnGPT">
+      <svg width="13" height="13" viewBox="0 0 41 41" fill="none"><path d="M37.532 16.87a9.963 9.963 0 0 0-.856-8.184 10.078 10.078 0 0 0-10.855-4.835 9.964 9.964 0 0 0-6.99-3.136 10.079 10.079 0 0 0-9.617 6.977 9.967 9.967 0 0 0-6.65 4.834 10.079 10.079 0 0 0 1.24 11.817 9.965 9.965 0 0 0 .856 8.185 10.079 10.079 0 0 0 10.855 4.835 9.965 9.965 0 0 0 6.99 3.136 10.078 10.078 0 0 0 9.617-6.976 9.967 9.967 0 0 0 6.65-4.835 10.079 10.079 0 0 0-1.24-11.817zm-17.409 24.065a7.471 7.471 0 0 1-4.801-1.733c.061-.033.168-.091.237-.134l7.964-4.6a1.294 1.294 0 0 0 .655-1.134V19.054l3.366 1.944a.12.12 0 0 1 .066.092v9.299a7.505 7.505 0 0 1-7.487 7.546zM4.801 30.201a7.469 7.469 0 0 1-.894-5.023c.06.036.162.099.237.141l7.964 4.6a1.297 1.297 0 0 0 1.308 0l9.724-5.614v3.888a.12.12 0 0 1-.048.103L14.759 33.41a7.505 7.505 0 0 1-9.958-3.209zm-2.084-17.42a7.469 7.469 0 0 1 3.905-3.282c0 .068-.004.19-.004.274v9.201a1.294 1.294 0 0 0 .654 1.132l9.723 5.614-3.366 1.944a.12.12 0 0 1-.114.012L5.192 23.51a7.505 7.505 0 0 1-2.475-10.729zm27.658 6.437l-9.724-5.615 3.367-1.943a.121.121 0 0 1 .114-.012l8.317 4.801a7.504 7.504 0 0 1-1.158 13.528v-9.476a1.293 1.293 0 0 0-.916-1.283zm3.35-5.043c-.059-.037-.162-.099-.236-.141l-7.965-4.6a1.298 1.298 0 0 0-1.308 0l-9.723 5.614v-3.888a.12.12 0 0 1 .048-.103l8.133-4.697a7.506 7.506 0 0 1 11.051 7.815zm-21.063 6.929l-3.367-1.944a.12.12 0 0 1-.065-.092v-9.299a7.505 7.505 0 0 1 12.293-5.756 6.94 6.94 0 0 0-.236.134l-7.965 4.6a1.294 1.294 0 0 0-.654 1.132l-.006 11.225zm1.829-3.943l4.33-2.501 4.332 2.5v4.999l-4.331 2.5-4.331-2.5V22.16z" fill="currentColor"/></svg>
+      ChatGPT
+    </button>
+    <button class="provider-btn" id="btnCustom">
+      <i class="bi bi-plug-fill"></i> Custom
+    </button>
+  </div>
+
+  <div class="user-dropdown-wrap" id="userChip" style="display:none;margin-left:0.75rem;">
+    <button class="user-avatar-btn" id="userAvatar" title="Account">?</button>
+    <div class="user-dropdown-menu" id="userDropdownMenu">
+      <div class="user-dropdown-info">
+        <div class="user-dropdown-name" id="userName">User</div>
+        <div class="user-dropdown-email" id="userEmail">—</div>
+      </div>
+      <button class="user-dropdown-item" id="themeMenuBtn">
+        <i class="bi bi-sun" id="themeIcon"></i> <span id="themeLabel">Light Mode</span>
+        <div class="theme-toggle-track" id="themeTrack"><div class="theme-toggle-thumb"></div></div>
+      </button>
+      <button class="user-dropdown-item" id="helpMenuBtn">
+        <i class="bi bi-question-circle"></i> Help
+      </button>
+      <button class="user-dropdown-item" id="historyMenuBtn">
+        <i class="bi bi-clock-history"></i> History
+      </button>
+      <div class="user-dropdown-divider"></div>
+      <button class="user-dropdown-item" id="logoutMenuBtn">
+        <i class="bi bi-box-arrow-right"></i> Logout
+      </button>
+      <button class="user-dropdown-item danger" id="deleteMenuBtn">
+        <i class="bi bi-trash3"></i> Delete Account
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- ══ MAIN LAYOUT ═══════════════════════════════════════════════════ -->
+<div class="main-layout">
+  <aside class="left-panel">
+    <div class="mobile-panel-topbar">
+      <span class="mobile-panel-topbar-title"><i class="bi bi-sliders" style="margin-right:0.4rem;font-size:0.9rem;"></i>Settings</span>
+      <button class="mobile-panel-close" id="mobilePanelClose" aria-label="Close settings">
+        <i class="bi bi-x-lg"></i>
+      </button>
+    </div>
+
+    <div class="mobile-model-quick" id="mobileModelQuick">
+      <div class="mobile-provider-pills">
+        <button class="provider-btn active" id="mBtnClaude">
+          <i class="bi bi-stars"></i> Claude
+        </button>
+        <button class="provider-btn" id="mBtnGPT">
+          <svg width="12" height="12" viewBox="0 0 41 41" fill="none" style="flex-shrink:0"><path d="M37.532 16.87a9.963 9.963 0 0 0-.856-8.184 10.078 10.078 0 0 0-10.855-4.835 9.964 9.964 0 0 0-6.99-3.136 10.079 10.079 0 0 0-9.617 6.977 9.967 9.967 0 0 0-6.65 4.834 10.079 10.079 0 0 0 1.24 11.817 9.965 9.965 0 0 0 .856 8.185 10.079 10.079 0 0 0 10.855 4.835 9.965 9.965 0 0 0 6.99 3.136 10.078 10.078 0 0 0 9.617-6.976 9.967 9.967 0 0 0 6.65-4.835 10.079 10.079 0 0 0-1.24-11.817zm-17.409 24.065a7.471 7.471 0 0 1-4.801-1.733c.061-.033.168-.091.237-.134l7.964-4.6a1.294 1.294 0 0 0 .655-1.134V19.054l3.366 1.944a.12.12 0 0 1 .066.092v9.299a7.505 7.505 0 0 1-7.487 7.546zM4.801 30.201a7.469 7.469 0 0 1-.894-5.023c.06.036.162.099.237.141l7.964 4.6a1.297 1.297 0 0 0 1.308 0l9.724-5.614v3.888a.12.12 0 0 1-.048.103L14.759 33.41a7.505 7.505 0 0 1-9.958-3.209zm-2.084-17.42a7.469 7.469 0 0 1 3.905-3.282c0 .068-.004.19-.004.274v9.201a1.294 1.294 0 0 0 .654 1.132l9.723 5.614-3.366 1.944a.12.12 0 0 1-.114.012L5.192 23.51a7.505 7.505 0 0 1-2.475-10.729zm27.658 6.437l-9.724-5.615 3.367-1.943a.121.121 0 0 1 .114-.012l8.317 4.801a7.504 7.504 0 0 1-1.158 13.528v-9.476a1.293 1.293 0 0 0-.916-1.283zm3.35-5.043c-.059-.037-.162-.099-.236-.141l-7.965-4.6a1.298 1.298 0 0 0-1.308 0l-9.723 5.614v-3.888a.12.12 0 0 1 .048-.103l8.133-4.697a7.506 7.506 0 0 1 11.051 7.815zm-21.063 6.929l-3.367-1.944a.12.12 0 0 1-.065-.092v-9.299a7.505 7.505 0 0 1 12.293-5.756 6.94 6.94 0 0 0-.236.134l-7.965 4.6a1.294 1.294 0 0 0-.654 1.132l-.006 11.225zm1.829-3.943l4.33-2.501 4.332 2.5v4.999l-4.331 2.5-4.331-2.5V22.16z" fill="currentColor"/></svg>
+          ChatGPT
+        </button>
+        <button class="provider-btn" id="mBtnCustom">
+          <i class="bi bi-plug-fill"></i> Custom
+        </button>
+      </div>
+    </div>
+
+    <div class="left-panel-scroll">
+      <!-- CLAUDE -->
+      <div id="claudeApiSection">
+        <div class="section-label">Claude API Key</div>
+        <div class="api-card">
+          <div class="api-card-title"><i class="bi bi-key-fill me-1"></i>Anthropic API Key</div>
+          <div class="api-input-wrap">
+            <i class="bi bi-lock"></i>
+            <input type="password" id="claudeApiKey" class="api-key-input" placeholder="sk-ant-api03-…" />
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-top:0.5rem;">
+            <div class="api-note" style="margin:0;">Sent only to Anthropic API.</div>
+            <label class="save-key-label">
+              <input type="checkbox" id="claudeSaveKey" /> Save key
+            </label>
+          </div>
+        </div>
+        <div class="mt-3">
+          <div class="section-label" style="display:flex;align-items:center;justify-content:space-between;">
+            Model
+            <button class="btn-refresh" id="claudeRefreshBtn" aria-label="Refresh Claude models"><i class="bi bi-arrow-clockwise"></i></button>
+          </div>
+          <select class="tone-select" id="claudeModelSelect" disabled>
+            <option value="">— Enter API key to load models —</option>
+          </select>
+          <div class="model-hint" id="claudeModelHint">Enter your API key above to load available models.</div>
+        </div>
+      </div>
+
+      <!-- GPT -->
+      <div id="gptApiSection" style="display:none;">
+        <div class="section-label">OpenAI API Key</div>
+        <div class="api-card">
+          <div class="api-card-title"><i class="bi bi-key-fill me-1"></i>OpenAI API Key</div>
+          <div class="api-input-wrap">
+            <i class="bi bi-lock"></i>
+            <input type="password" id="gptApiKey" class="api-key-input" placeholder="sk-…" />
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-top:0.5rem;">
+            <div class="api-note" style="margin:0;">Sent only to OpenAI API.</div>
+            <label class="save-key-label">
+              <input type="checkbox" id="gptSaveKey" /> Save key
+            </label>
+          </div>
+        </div>
+        <div class="mt-3">
+          <div class="section-label" style="display:flex;align-items:center;justify-content:space-between;">
+            Model
+            <button class="btn-refresh" id="gptRefreshBtn" aria-label="Refresh OpenAI models"><i class="bi bi-arrow-clockwise"></i></button>
+          </div>
+          <select class="tone-select" id="gptModelSelect" disabled>
+            <option value="">— Enter API key to load models —</option>
+          </select>
+          <div class="model-hint" id="gptModelHint">Enter your API key above to load available models.</div>
+        </div>
+      </div>
+
+      <!-- CUSTOM -->
+      <div id="customApiSection" style="display:none;">
+        <div class="section-label">Custom AI Provider</div>
+        <div class="api-card">
+          <div class="api-card-title"><i class="bi bi-plug-fill me-1"></i>Any OpenAI-Compatible API</div>
+          <div class="sub-label mt-2">API Base URL</div>
+          <div class="api-input-wrap mb-1">
+            <i class="bi bi-link-45deg"></i>
+            <input type="url" id="customApiUrl" class="custom-url-input" placeholder="https://api.groq.com/openai/v1" />
+          </div>
+          <div class="custom-url-hint mb-2">Groq, Together, Ollama (http://localhost:11434/v1), OpenRouter…</div>
+          <div class="sub-label">API Key</div>
+          <div class="api-input-wrap">
+            <i class="bi bi-lock"></i>
+            <input type="password" id="customApiKey" class="api-key-input" placeholder="Your key (type 'ollama' for Ollama)" />
+          </div>
+          <div class="api-note" style="margin:0;">Only sent to your specified endpoint.</div>
+          <label class="save-key-label" style="margin-top:0.5rem;">
+            <input type="checkbox" id="customSaveKey" /> Save key &amp; URL
+          </label>
+        </div>
+        <div class="mt-3">
+          <div class="section-label" style="display:flex;align-items:center;justify-content:space-between;">
+            Model
+            <button class="btn-refresh" id="customRefreshBtn" aria-label="Refresh custom models"><i class="bi bi-arrow-clockwise"></i></button>
+          </div>
+          <select class="tone-select" id="customModelSelect" disabled>
+            <option value="">— Enter URL &amp; key to load models —</option>
+          </select>
+          <div class="model-hint" id="customModelHint">Enter API URL and key above — models load automatically.</div>
+        </div>
+      </div>
+
+      <!-- RESPONSE SETTINGS -->
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+          <div class="section-label" style="margin-bottom:0;">Response Settings</div>
+          <div class="settings-locked-hint" id="settingsLockedHint"><i class="bi bi-lock-fill"></i> Locked</div>
+        </div>
+        <div class="mb-2">
+          <div class="section-label">Response Format <span style="font-weight:500;text-transform:none;letter-spacing:0;color:#aaa;font-size:0.7rem;">(optional)</span></div>
+          <textarea id="formatTextarea" class="format-textarea" placeholder='e.g. "Use bullet points" or "Return a markdown table"' rows="3"></textarea>
+        </div>
+        <div class="mb-3">
+          <div class="section-label">Tone</div>
+          <select class="tone-select" id="toneSelect">
+            <option value="professional">Professional</option>
+            <option value="casual">Casual &amp; Friendly</option>
+            <option value="technical">Technical &amp; Precise</option>
+            <option value="simple">Simple &amp; Clear</option>
+            <option value="academic">Academic</option>
+          </select>
+        </div>
+        <div style="padding:0 0.25rem;">
+          <div class="section-label">Response Length</div>
+          <input type="range" min="1" max="3" value="2" step="1" class="length-slider" id="lengthSlider" />
+          <div class="length-labels"><span>Short</span><span>Medium</span><span>Long</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar-version">v1.1.1</div>
+  </aside>
+
+  <main class="right-panel">
+    <div class="chat-area" id="chatArea">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-state-icon">💬</div>
+        <h3>Ready when you are</h3>
+        <p>Pick a provider, enter your API key, select a model, then start chatting.</p>
+      </div>
+      <div class="chat-messages" id="chatMessages" style="display:none;"></div>
+    </div>
+
+    <div class="input-area">
+      <div class="input-wrap">
+        <textarea id="questionInput" class="question-textarea" placeholder="Enter your API key and select a model to start…" rows="1" disabled></textarea>
+        <button class="btn-send" id="sendBtn" disabled aria-label="Send message"><i class="bi bi-send-fill"></i></button>
+      </div>
+      <div class="input-hint">
+        <kbd>Enter</kbd> send &nbsp;·&nbsp; <kbd>Shift+Enter</kbd> new line
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ══ HELP MODAL ════════════════════════════════════════════════════ -->
+<div class="help-overlay" id="helpOverlay">
+  <div class="help-modal">
+    <div class="help-header">
+      <div class="help-header-top">
+        <div class="help-title"><i class="bi bi-question-circle" style="color:var(--t-color);"></i> Help</div>
+        <button class="help-close" id="helpCloseBtn" aria-label="Close help"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="help-search-wrap">
+        <i class="bi bi-search"></i>
+        <input type="text" class="help-search" id="helpSearch" placeholder="Search questions…" />
+      </div>
+    </div>
+    <div class="help-body" id="helpBody">
+      <div class="help-section-title">🚀 Getting Started</div>
+
+      <div class="help-item" data-tags="start signup login account">
+        <button class="help-q">How do I get started? <i class="bi bi-chevron-down chevron"></i></button>
+        <div class="help-a">1. <strong>Sign up</strong> for a free account using your email and password.<br>2. <strong>Choose a provider</strong> — Claude, ChatGPT, or a Custom AI.<br>3. <strong>Enter your API key</strong> for that provider.<br>4. <strong>Select a model</strong> from the dropdown.<br>5. <strong>Start chatting</strong> — type your message and hit send!</div>
+      </div>
+
+      <div class="help-item" data-tags="api key where get anthropic openai">
+        <button class="help-q">Where do I get an API key? <i class="bi bi-chevron-down chevron"></i></button>
+        <div class="help-a">
+          <strong>Claude (Anthropic):</strong> <a href="https://console.anthropic.com" target="_blank" rel="noopener noreferrer">console.anthropic.com</a> → API Keys<br><br>
+          <strong>ChatGPT (OpenAI):</strong> <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">platform.openai.com/api-keys</a><br><br>
+          <strong>Custom providers</strong> (Groq, Together, Ollama): Get the key from that provider's dashboard and enter their API base URL.
+        </div>
+      </div>
+
+      <div class="help-item" data-tags="select model dropdown choose">
+        <button class="help-q">How do I select a model? <i class="bi bi-chevron-down chevron"></i></button>
+        <div class="help-a">Once you've entered a valid API key, the model dropdown loads automatically with all models available to your account. Pick one from the list — the chat input unlocks as soon as a model is selected.</div>
+      </div>
+
+      <div class="help-section-title">🤖 Providers &amp; Models</div>
+
+      <div class="help-item" data-tags="claude gpt custom provider difference which best">
+        <button class="help-q">What's the difference between Claude, ChatGPT, and Custom? <i class="bi bi-chevron-down chevron"></i></button>
+        <div class="help-a">
+          <strong>Claude (Anthropic)</strong> — Excellent at nuanced conversation, reasoning, and long-context chats.<br><br>
+          <strong>ChatGPT (OpenAI)</strong> — Great general-purpose AI, wide model selection from GPT-4o to GPT-3.5.<br><br>
+          <strong>Custom</strong> — Any OpenAI-compatible API: Groq (fast &amp; free tier), Together AI, OpenRouter, or Ollama running locally on your machine.
+        </div>
+      </div>
+
+      <div class="help-item" data-tags="model opus sonnet haiku gpt-4o which choose">
+        <button class="help-q">Which model should I pick? <i class="bi bi-chevron-down chevron"></i></button>
+        <div class="help-a">
+          <strong>For Claude:</strong><br>
+          • <code>claude-opus</code> — Most intelligent, best for complex reasoning. Slower &amp; costs more.<br>
+          • <code>claude-sonnet</code> — Best balance of speed and quality. ✅ Recommended.<br>
+          • <code>claude-haiku</code> — Fastest and cheapest. Good for quick chats.<br><br>
+          <strong>For GPT:</strong><br>
+          • <code>gpt-4o</code> — Most capable. ✅ Recommended.<br>
+          • <code>gpt-4o-mini</code> — Faster and cheaper, still very capable.
+        </div>
+      </div>
+
+      <div class="help-item" data-tags="ollama local custom url groq">
+        <button class="help-q">How do I use Ollama (local AI)? <i class="bi bi-chevron-down chevron"></i></button>
+        <div class="help-a">1. Install Ollama from <a href="https://ollama.ai" target="_blank" rel="noopener noreferrer">ollama.ai</a><br>2. Run a model: <code>ollama run llama3</code><br>3. In Chatframe, select <strong>Custom</strong> provider<br>4. Set API URL to: <code>http://localhost:11434/v1</code><br>5. Set API Key to: <code>ollama</code><br>6. Click the refresh button to load your local models</div>
+      </div>
+
+      <div class="help-item" data-tags="switch change provider mid conversation">
+        <button class="help-q">Can I switch providers mid-conversation? <i class="bi bi-chevron-down chevron"></i></button>
+        <div class="help-a">Not within the same chat — providers are locked once a conversation starts, since each one has its own API format and conversation memory. Click <strong>New Chat</strong> to start fresh with a different provider.</div>
+      </div>
+
+      <div class="help-section-title">💬 Conversation</div>
+
+      <div class="help-item" data-tags="memory remember context history multi-turn">
+        <button class="help-q">Does Chatframe remember earlier messages? <i class="bi bi-chevron-down chevron"></i></button>
+        <div class="help-a">Yes. The full conversation is sent with every message, so the AI remembers everything you've said earlier in the chat — just like a normal chatbot. Starting a <strong>New Chat</strong> clears that memory and begins fresh.</div>
+      </div>
+
+      <div class="help-item" data-tags="new chat start over reset">
+        <button class="help-q">How do I start a new chat? <i class="bi bi-chevron-down chevron"></i></button>
+        <div class="help-a">Click the <strong>New Chat</strong> button in the top-right of the header. This clears the current conversation and starts a fresh session — your previous chat is still saved in <strong>History</strong>.</div>
+      </div>
+
+      <div class="help-section-title">⚙️ Response Settings</div>
+
+      <div class="help-item" data-tags="format tone length settings response">
+        <button class="help-q">What do Format, Tone, and Length do? <i class="bi bi-chevron-down chevron"></i></button>
+        <div class="help-a">
+          <strong>Format</strong> — Tell the AI how to structure responses. Examples: <em>"Use bullet points"</em>, <em>"Return a markdown table"</em>, <em>"Give a numbered list"</em>.<br><br>
+          <strong>Tone</strong> — Sets the writing style: Professional, Casual, Technical, Simple, or Academic.<br><br>
+          <strong>Length</strong> — Short (under 100 words), Medium (150–300 words), or Long (comprehensive).
+        </div>
+      </div>
+
+      <div class="help-item" data-tags="prompt tips ask questions examples">
+        <button class="help-q">What can I ask Chatframe? <i class="bi bi-chevron-down chevron"></i></button>
+        <div class="help-a">
+          Anything — it's a general-purpose AI chat assistant. A few ideas:<br><br>
+          • <em>"Explain quantum computing like I'm 12"</em><br>
+          • <em>"Help me write a follow-up email to a client"</em><br>
+          • <em>"Brainstorm names for a coffee shop"</em><br>
+          • <em>"Debug this Python function"</em><br>
+          • <em>"What's a good itinerary for 3 days in Lisbon?"</em><br>
+          • <em>"Summarize the plot of a story idea I have"</em>
+        </div>
+      </div>
+
+      <div class="help-section-title">🔐 Privacy &amp; Security</div>
+
+      <div class="help-item" data-tags="api key safe stored security privacy">
+        <button class="help-q">Is my API key safe? <i class="bi bi-chevron-down chevron"></i></button>
+        <div class="help-a">Yes. Your API key is used <strong>only in your browser</strong> to call the AI provider's API directly over HTTPS — it is never sent to or stored on a Chatframe server. If you choose to save it, it is encrypted client-side with AES-GCM before storage.</div>
+      </div>
+
+      <div class="help-item" data-tags="data saved stored chats privacy">
+        <button class="help-q">Are my chats saved? <i class="bi bi-chevron-down chevron"></i></button>
+        <div class="help-a">If you're logged in, your conversations are saved to your account so you can revisit them later in <strong>History</strong>. You can clear your entire history at any time.</div>
+      </div>
+
+      <div class="help-item" data-tags="delete account data remove">
+        <button class="help-q">How do I delete my account? <i class="bi bi-chevron-down chevron"></i></button>
+        <div class="help-a">Click your <strong>avatar (initials)</strong> in the top-right corner → click <strong>Delete Account</strong> → confirm. Your account and all associated data will be permanently removed immediately.</div>
+      </div>
+
+      <div class="help-section-title">🛠️ Troubleshooting</div>
+
+      <div class="help-item" data-tags="api key error invalid not working 401">
+        <button class="help-q">My API key isn't working — what do I do? <i class="bi bi-chevron-down chevron"></i></button>
+        <div class="help-a">
+          • Make sure you copied the <strong>full key</strong> with no extra spaces<br>
+          • Check your key is for the correct provider (Claude key won't work for GPT)<br>
+          • Verify you have <strong>billing set up</strong> on your API account — new keys without billing will fail<br>
+          • Try clicking the <strong>refresh button</strong> next to the model selector to reload your models
+        </div>
+      </div>
+
+      <div class="help-item" data-tags="send button greyed out disabled locked">
+        <button class="help-q">The send button is greyed out — why? <i class="bi bi-chevron-down chevron"></i></button>
+        <div class="help-a">The chat input unlocks only when both conditions are met:<br><br>1. ✅ You've entered a valid API key (and the model list has loaded)<br>2. ✅ A model is selected in the model dropdown<br><br>Make sure both are done — the input will unlock automatically.</div>
+      </div>
+
+      <div class="help-empty" id="helpEmpty" style="display:none;">
+        <i class="bi bi-search" style="font-size:2rem;opacity:0.3;display:block;margin-bottom:0.5rem;"></i>
+        No results found. Try a different keyword.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ DELETE ACCOUNT CONFIRM MODAL ══════════════════════════════════ -->
+<div id="deleteModal" class="delete-modal-overlay">
+  <div class="delete-modal-card">
+    <div class="delete-modal-icon">
+      <i class="bi bi-exclamation-triangle-fill"></i>
+    </div>
+    <h3 class="delete-modal-title">Delete Account?</h3>
+    <p class="delete-modal-desc">This will permanently delete your account. This action <strong>cannot be undone</strong>.</p>
+    <div class="delete-modal-actions">
+      <button id="deleteCancelBtn" class="delete-cancel-btn">Cancel</button>
+      <button id="deleteConfirmBtn" class="delete-confirm-btn">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ HISTORY DRAWER ════════════════════════════════════════════════ -->
+<div class="history-overlay" id="historyOverlay">
+  <div class="history-drawer">
+    <div class="history-header">
+      <h3><i class="bi bi-clock-history" style="color:var(--t-color);margin-right:0.4rem;"></i>Chat History</h3>
+      <button class="history-close" id="historyCloseBtn" aria-label="Close history"><i class="bi bi-x-lg"></i></button>
+    </div>
+    <div class="history-body" id="historyBody">
+      <div class="history-empty">
+        <i class="bi bi-chat-dots"></i>
+        <p>No history yet.<br>Start a conversation and it will appear here.</p>
+      </div>
+    </div>
+    <div class="history-footer">
+      <button class="history-clear-btn" id="historyClearBtn">
+        <i class="bi bi-trash3"></i> Clear All History
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MOBILE BOTTOM NAV ═════════════════════════════════════════════ -->
+<div class="mobile-backdrop" id="mobileBackdrop"></div>
+<nav class="mobile-nav">
+  <button class="mobile-nav-btn active" id="mobileNavChat">
+    <i class="bi bi-chat-dots"></i><span>Chat</span>
+  </button>
+  <button class="mobile-nav-btn" id="mobileNavSettings">
+    <i class="bi bi-sliders"></i><span>Settings</span>
+  </button>
+</nav>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script type="module" src="./src/js/main.js"></script>
+</body>
+</html>
